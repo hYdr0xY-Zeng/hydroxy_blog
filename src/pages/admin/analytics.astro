@@ -1,0 +1,31 @@
+---
+export const prerender = false;
+
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import AdminAnalytics from '@/components/AdminAnalytics.astro';
+import { requireAdmin } from '@/lib/auth';
+import { getAnalyticsReport } from '@/lib/analytics';
+import type { AnalyticsReport } from '@/lib/analytics-types';
+
+const identity = await requireAdmin(Astro.request, Astro.locals);
+const headers = identity instanceof Response ? identity.headers : Astro.response.headers;
+headers.set('Cache-Control', 'private, no-store');
+headers.set('X-Robots-Tag', 'noindex, nofollow');
+if (identity instanceof Response) return identity;
+
+const days = Astro.url.searchParams.get('days') === '30' ? 30 : 7;
+let report: AnalyticsReport | null = null;
+try {
+  report = await getAnalyticsReport(Astro.locals, days);
+} catch {
+  Astro.response.status = 503;
+}
+---
+
+<BaseLayout title="访问统计" description="Hydroxy Wiki 后台访问统计">
+  <header class="admin-console-header">
+    <div><p class="section-kicker">/admin/analytics</p><h1>访问统计</h1></div>
+    <a class="text-button" href="/admin/">返回工作台</a>
+  </header>
+  <AdminAnalytics report={report} days={days} />
+</BaseLayout>

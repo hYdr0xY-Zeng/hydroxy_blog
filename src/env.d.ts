@@ -9,6 +9,8 @@ declare global {
     CF_ACCESS_TEAM_DOMAIN?: string;
     CF_ACCESS_AUD?: string;
     ADMIN_EMAILS?: string;
+    CF_ANALYTICS_ZONE_ID?: string;
+    CF_ANALYTICS_TOKEN?: string;
   }
 
   namespace App {

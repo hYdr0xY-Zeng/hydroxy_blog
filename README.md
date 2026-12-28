@@ -2,6 +2,8 @@
 
 Dark pixel-styled personal Wiki built with Astro, Cloudflare Pages Functions SSR, D1, and R2.
 
+For current ownership, handoff history, release checks and follow-up work, see [维护状态与分工](docs/STATUS.md). The controller coordinates three specialist conversations and publishes their reviewed changes together. Monitoring runs on request and after publication.
+
 ## Commands
 
 Use Node 24+ for tests, builds, and checks.
@@ -57,6 +59,16 @@ After building, `node --experimental-strip-types tests/life-browser.mjs` checks 
 
 `node --experimental-strip-types tests/admin-browser.mjs` additionally checks the whole console at 1440/1920/768/390px: long/empty lists, tabs, keyboard navigation, history, deep links, input preservation, upload/copy wiring, and no-JavaScript anchors. It uses synthetic fixtures and production scripts/CSS, never production content or media writes.
 
+## Private analytics and health checks
+
+Open **访问统计** from the console header. It opens `/admin/analytics/` in a new tab so an unsaved edit stays in place. The server verifies Cloudflare Access and the email allowlist before reading either data source. Responses use `private, no-store`. The page and its 7/30-day links work without JavaScript.
+
+- D1 uses complete UTC days ending yesterday. The comparison covers the preceding period of equal length. Reads are per article, anonymous browser and UTC day. The ranking shows up to ten currently published Learn articles or Essays. The likes metric counts likes added in each period that remain active, so a later unlike can change past counts. There is no cross-article visitor ID.
+- Cloudflare zone totals include automated traffic. Page views, HTTP requests, country totals, 404s and 5xx responses describe HTTP activity. The optional GraphQL query runs only when an authorized admin loads the report. If the call fails, times out or returns incomplete data, the D1 panel still works.
+- Configure `CF_ANALYTICS_ZONE_ID` as a Pages runtime variable and `CF_ANALYTICS_TOKEN` as a **secret** for production only. Use an account-owned token restricted to this zone with Analytics Read. For rotation, store the replacement in Pages, deploy and verify the report before revoking the previous token. Never use a public prefix, the browser beacon token, a personal OAuth credential or a production credential in preview.
+- After building, run `node tests/analytics-browser.mjs` with the Playwright setup above. The test renders the actual built SSR page with a temporary local issuer and synthetic responses. It checks authentication, the no-store policy, API failures, empty data, long titles and responsive layouts without live writes.
+- Run `node scripts/site-health.mjs` to check both homepages, RSS, sitemap, JSON search, Access redirects for the console and analytics, and the legacy favicon redirect plus SVG. Where the network requires a proxy, run `node --use-env-proxy scripts/site-health.mjs`. Each check has a 10-second timeout. Exit status 1 means at least one check failed. This unauthenticated check cannot verify the contents of the private dashboard.
+
 ## Backups and Schema Rollout
 
 There is no static content source or supported static import. `src/content/`, `src/data/`, the `content:migrate` command, and its script are removed; do not recreate an import or backup-in-Git workflow.
@@ -80,7 +92,7 @@ npx wrangler d1 migrations apply HYDROXY_DB --remote --env production
 
 ## Cloudflare Deployment
 
-The public site uses the Cloudflare Pages project `hydroxy-wiki`: build command `npm run build`, output directory `dist`. Pushes to `main` trigger Pages automatic deployment; a separate Worker build integration also exists. Apply required schema migrations before pushing schema-dependent code. Use local automated regression and targeted local screenshots for acceptance; after a routine push, confirm Pages success and the formal homepage HTTP response only. The owner reviews the live visual result; do not routinely drive the browser through production pages or capture deployment screenshots. Recheck sitemap, RSS or search when their behavior changes. Do not change domain routing or deployment topology as part of routine publishing.
+The public site uses the Cloudflare Pages project `hydroxy-wiki`: build command `npm run build`, output directory `dist`. Pushes to `main` trigger Pages automatic deployment; a separate Worker build integration also exists. Apply required schema migrations before pushing schema-dependent code. Use local automated regression and targeted local screenshots for acceptance; after a routine push, match the Pages production commit and run the read-only site health checks. The owner reviews the live visual result; do not routinely drive the browser through production pages or capture deployment screenshots. Recheck sitemap, RSS or search when their behavior changes. Do not change domain routing or deployment topology as part of routine publishing.
 
 Optional standalone Worker commands after building (verify the target before deploying; these are not the primary public-site deployment):
 
@@ -99,7 +111,9 @@ R2 binding: HYDROXY_MEDIA
 CF_ACCESS_TEAM_DOMAIN
 CF_ACCESS_AUD
 ADMIN_EMAILS
-PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN (optional)
+PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN (optional browser beacon)
+CF_ANALYTICS_ZONE_ID (optional private dashboard)
+CF_ANALYTICS_TOKEN (optional encrypted secret for the dashboard)
 ```
 
 Configure bindings, Access values, and the admin allowlist in the Pages project's production/preview settings for the public site; configure optional Workers separately through Cloudflare settings or Wrangler secrets. Never commit secret values. Keep the canonical `site` URL in `astro.config.mjs` synchronized with the custom domain for RSS and sitemap.

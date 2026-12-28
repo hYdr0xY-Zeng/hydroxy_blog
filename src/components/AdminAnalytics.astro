@@ -1,0 +1,173 @@
+---
+import type { AnalyticsReport } from '@/lib/analytics-types';
+import '@/styles/admin-analytics.css';
+
+type Props = { report: AnalyticsReport | null; days?: 7 | 30 };
+const { report, days = report?.days ?? 7 } = Astro.props;
+const cloud = report?.cloud;
+const metrics = [
+  { key: 'views', label: '文章阅读量' },
+  { key: 'articles', label: '被阅读文章数' },
+  { key: 'likes', label: '新增保留点赞' }
+] as const;
+const count = new Intl.NumberFormat('zh-CN').format;
+const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 }).format;
+function change(value: number, previous: number) {
+  if (value === previous) return '持平';
+  if (!previous) return '新增';
+  const ratio = Math.abs(value - previous) / previous;
+  const sign = value > previous ? '+' : '−';
+  return ratio < 0.001 ? (value > previous ? '微增 <0.1%' : '微降 <0.1%') : sign + percent(ratio);
+}
+function traffic(bytes: number) {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+  let unit = 0;
+  while (bytes >= 1024 && unit < units.length - 1) {
+    bytes /= 1024;
+    unit++;
+  }
+  return `${bytes.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} ${units[unit]}`;
+}
+const regions = cloud?.status === 'ok' && typeof Intl.DisplayNames === 'function'
+  ? new Intl.DisplayNames('zh-CN', { type: 'region', fallback: 'none' }) : null;
+const regionName = (code: string) => /^[A-Z]{2}$/.test(code) ? regions?.of(code) ?? code : code;
+const peak = Math.max(0, ...(report?.daily.map(day => day.views) ?? []));
+---
+
+<div class="analytics">
+  <div class="analytics-range">
+    <div>
+      {report && <strong><time>{report.start}</time> 至 <time>{report.end}</time></strong>}
+      <p>按 UTC 完整日统计，不含今天。环比对照前 {days} 天。</p>
+    </div>
+    <nav aria-label="统计周期">
+      {[7, 30].map(period => <a class="text-button" href={`/admin/analytics/?days=${period}`} aria-current={period === days ? 'page' : undefined}>近 {period} 天</a>)}
+    </nav>
+  </div>
+
+  {!report ? (
+    <section class="pixel-panel">
+      <h2>访问统计暂时不可用</h2>
+      <p>未能读取本期报表，请稍后重试。</p>
+      <a class="text-button" href={`/admin/analytics/?days=${days}`}>重新加载</a>
+    </section>
+  ) : (
+    <>
+      <section class="pixel-panel" aria-labelledby="reading-title">
+        <div class="analytics-heading">
+          <h2 id="reading-title">文章阅读与点赞</h2>
+          <span class="section-kicker">D1 / Learn + Essays</span>
+        </div>
+        <div class="analytics-overview">
+          <dl class="analytics-totals">
+            {metrics.map(({ key, label }) => (
+              <div>
+                <dt>{label}</dt>
+                <dd>{count(report.current[key])}</dd>
+                <dd>上期 {count(report.previous[key])} <span class="analytics-change">{change(report.current[key], report.previous[key])}</span></dd>
+              </div>
+            ))}
+          </dl>
+          <figure>
+            <figcaption class="analytics-heading">
+              <h3>每日阅读趋势</h3>
+              {peak > 0 && <span>单日最高 {count(peak)} 次</span>}
+            </figcaption>
+            {peak > 0 ? (
+              <div class="analytics-plot" data-days={days} aria-hidden="true">
+                {report.daily.map(({ date, views, likes }, index) => (
+                  <div class="analytics-day" title={`${date} · 阅读 ${count(views)} 次 · 新增保留点赞 ${count(likes)} 次`}>
+                    {days === 7 && <span class="analytics-value">{count(views)}</span>}
+                    {views > 0 && <span class:list={['analytics-bar', { 'is-peak': views === peak }]} style={{ height: `${100 * views / peak}%` }} />}
+                    {(days === 7 || index % 5 === 0 || index === report.daily.length - 1) && <time datetime={date}>{date.slice(5).replace('-', '/')}</time>}
+                  </div>
+                ))}
+              </div>
+            ) : <p class="analytics-empty">本期暂无文章阅读记录。</p>}
+          </figure>
+        </div>
+        <p>仅统计已发布的 Learn 文章和随笔。同一浏览器每天每篇计一次阅读。点赞只计本期新增且仍保留的记录。</p>
+        {report.daily.length > 0 && <details>
+          <summary>每日阅读与点赞明细</summary>
+          <table aria-label="每日阅读与点赞明细">
+            <thead><tr><th scope="col">日期</th><th scope="col">阅读量</th><th scope="col">新增保留点赞</th></tr></thead>
+            <tbody>{report.daily.map(day => <tr>
+              <th scope="row"><time>{day.date}</time></th><td>{count(day.views)}</td><td>{count(day.likes)}</td>
+            </tr>)}</tbody>
+          </table>
+        </details>}
+      </section>
+
+      <div class="analytics-columns">
+        <section class="pixel-panel" aria-labelledby="ranking-title">
+          <div class="analytics-heading">
+            <h2 id="ranking-title">文章阅读排行</h2>
+            <span>阅读量 / 环比</span>
+          </div>
+          {report.top.length ? (
+            <ol class="analytics-ranking">
+              {report.top.map((item, index) => (
+                <li>
+                  <a class="article-link" href={item.href}>
+                    <span class="analytics-heading">
+                      <span>#{String(index + 1).padStart(2, '0')} · {item.kind === 'learn' ? 'Learn' : '随笔'}</span>
+                      <span>{count(item.views)} 次 · 上期 {count(item.previousViews)} <span class="analytics-change">{change(item.views, item.previousViews)}</span></span>
+                    </span>
+                    <strong>{item.title}</strong>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          ) : <p class="analytics-empty">本期暂无上榜文章。</p>}
+        </section>
+
+        <section class="pixel-panel" aria-labelledby="cloud-title">
+          <div class="analytics-heading">
+            <h2 id="cloud-title">Cloudflare 全站流量</h2>
+            <span class="section-kicker">Zone / HTTP</span>
+          </div>
+          {cloud?.status === 'ok' ? (
+            <>
+              <dl class="analytics-cloud">
+                <div><dt>请求数</dt><dd>{count(cloud.requests)}</dd></div>
+                <div><dt>页面浏览量</dt><dd>{count(cloud.pageViews)}</dd></div>
+                <div><dt>传输流量</dt><dd title={`${count(cloud.bytes)} B`}>{traffic(cloud.bytes)}</dd></div>
+                <div><dt>404 请求</dt><dd>{count(cloud.notFound)}</dd></div>
+                <div><dt>5xx 请求</dt><dd>{count(cloud.errors5xx)}</dd></div>
+              </dl>
+              <p>请求数包含静态资源。页面浏览量统计成功返回的 HTML，可能包含爬虫访问。来源地区按请求数排序，不代表读者人数。</p>
+              <h3>请求来源地区</h3>
+              {cloud.countries.length ? (
+                <ul class="analytics-regions">
+                  {cloud.countries.map(({ code, requests }) => (
+                    <li>
+                      <span>{regionName(code)}</span>
+                      <span class="analytics-track" aria-hidden="true">
+                        <span style={{ width: `${cloud.requests ? Math.min(100, 100 * requests / cloud.requests) : 0}%` }} />
+                      </span>
+                      <span>{count(requests)} 次</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p>{cloud.requests ? '本期暂无地区明细。' : '本期暂无请求记录。'}</p>}
+              {cloud.daily.length > 0 && <details>
+                <summary>每日全站流量明细</summary>
+                <table aria-label="每日全站流量明细">
+                  <thead><tr><th scope="col">日期</th><th scope="col">请求数</th><th scope="col">页面浏览量</th></tr></thead>
+                  <tbody>{cloud.daily.map(day => <tr>
+                    <th scope="row"><time>{day.date}</time></th><td>{count(day.requests)}</td><td>{count(day.pageViews)}</td>
+                  </tr>)}</tbody>
+                </table>
+              </details>}
+            </>
+          ) : (
+            <p class="analytics-empty">{cloud?.status === 'unconfigured'
+              ? '尚未配置 Cloudflare 流量统计。文章阅读与点赞可正常查看。'
+              : 'Cloudflare 流量数据暂时不可用，请稍后重试。'}</p>
+          )}
+        </section>
+      </div>
+      <p class="analytics-generated">报表生成于 <time datetime={report.generatedAt}>{report.generatedAt.slice(0, 16).replace('T', ' ')} UTC</time></p>
+    </>
+  )}
+</div>

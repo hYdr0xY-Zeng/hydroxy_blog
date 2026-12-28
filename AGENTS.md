@@ -11,6 +11,13 @@ Hydroxy Wiki is a dynamic personal knowledge base and blog. It is maintained in 
 
 When assisting the owner in this repository, address them as “羟桑”. Keep advice precise and evidence-based. Do not invent biographical details or publish private information.
 
+## Maintenance coordination
+
+- Start with [docs/STATUS.md](docs/STATUS.md) for the current handoff, release checks and ownership. The “整体监控” thread coordinates durable specialist threads for data, site features and operations. Reuse the project’s matching thread and verify its ID before dispatch. Local thread IDs stay in the Git metadata directory, outside version control. Use GPT-6.3 Astra and choose effort by task complexity.
+- In a coordinated batch, assign disjoint file ownership and agree on the contract first. Specialists return their changes, tests and blockers in their own threads. The controller reviews those reports and the working tree, owns shared documentation, runs full checks, and commits and pushes the batch once. Outside a batch the normal change discipline applies.
+- Run read-only health checks on owner request and after publishing. Do not schedule background monitoring. Use `node scripts/site-health.mjs` with Node 24+ (add `--use-env-proxy` when needed). A failure should identify the failing check. Never print Access redirects or token values.
+- `/admin/analytics/` requires the same Access and email checks as the console. Keep responses private and uncached. Aggregate published article reads from existing D1 data, use complete UTC days, and keep traffic separate from reader counts. Cloudflare zone metrics use server-only `CF_ANALYTICS_ZONE_ID` and encrypted `CF_ANALYTICS_TOKEN` with single-zone Analytics Read. Preserve D1 reporting if the optional API fails. Test the built route with `node tests/analytics-browser.mjs` using synthetic data.
+
 ## Stack and commands
 
 - Framework: Astro 5 with Cloudflare Pages Functions SSR for the public site.

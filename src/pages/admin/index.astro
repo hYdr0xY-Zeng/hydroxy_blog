@@ -37,7 +37,11 @@ const modules = [
 <BaseLayout title="Admin" description="Hydroxy Wiki private editor.">
   <header class="admin-console-header">
     <div><p class="section-kicker">/admin</p><h1>Content Console</h1></div>
-    <div class="admin-console-header__actions"><span>{identity.email}</span><a class="text-button" href="/api/admin/export">EXPORT</a></div>
+    <div class="admin-console-header__actions">
+      <span>{identity.email}</span>
+      <a class="text-button" href="/admin/analytics/" target="_blank" rel="noopener noreferrer" title="在新标签页打开访问统计">访问统计 ↗</a>
+      <a class="text-button" href="/api/admin/export">EXPORT</a>
+    </div>
   </header>
   <nav class="admin-module-nav" data-admin-tabs aria-label="Content modules">
     {modules.map((module) => <a class="text-button" id={`tab-admin-${module.id}`} href={`#admin-${module.id}`} data-admin-tab>{module.label}</a>)}
