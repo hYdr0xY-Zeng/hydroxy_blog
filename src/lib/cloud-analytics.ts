@@ -78,7 +78,8 @@ export async function getCloudAnalytics(
     const response = await request('https://api.cloudflare.com/client/v4/graphql', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      redirect: 'error',
+      // workerd supports manual/follow only. Reject all redirects via response.ok.
+      redirect: 'manual',
       signal: controller.signal,
       body: JSON.stringify({
         query: trafficQuery,

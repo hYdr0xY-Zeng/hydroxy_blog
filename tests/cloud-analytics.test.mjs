@@ -17,7 +17,7 @@ test('cloud report only queries the configured zone, groups edge counts and matc
   const report = await getCloudAnalytics(env, dates, async (url, init) => {
     assert.equal(url, 'https://api.cloudflare.com/client/v4/graphql');
     assert.equal(init.headers.Authorization, 'Bearer example-secret');
-    assert.equal(init.redirect, 'error');
+    assert.equal(init.redirect, 'manual');
     assert.deepEqual(JSON.parse(init.body).variables, { zone: 'example-zone', from: dates[0], to: dates[1] });
     return Response.json(result());
   });
@@ -37,7 +37,37 @@ test('no request without credentials, no fabricated zeros from partial or failed
     () => Response.json(result(rows.slice(1))),
     () => Response.json(result([...rows].reverse())),
     () => Response.json(result([{ ...rows[0], sum: {} }, rows[1]])),
+    () => Response.redirect('https://elsewhere.invalid/', 307),
     () => new Response('denied', { status: 403 }),
     () => { throw new Error(env.CF_ANALYTICS_TOKEN); }
   ]) assert.deepEqual(await getCloudAnalytics(env, dates, request), { status: 'unavailable' });
+});
+
+test('workerd accepts the real fetch options and never follows a redirect with the bearer', async t => {
+  const { build } = await import('esbuild');
+  const { Miniflare, convertV4MiniflareOptions } = await import('miniflare');
+  const bundle = await build({
+    stdin: {
+      resolveDir: process.cwd(),
+      contents: `import { getCloudAnalytics } from './src/lib/cloud-analytics';
+        export default { async fetch() {
+          return Response.json(await getCloudAnalytics(${JSON.stringify(env)}, ${JSON.stringify(dates)}));
+        }};`
+    },
+    bundle: true, format: 'esm', write: false
+  });
+  const calls = [];
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    name: 'analytics', modules: true, compatibilityDate: '2026-08-27',
+    script: bundle.outputFiles[0].text,
+    outboundService: async request => {
+      calls.push(request.url);
+      return calls.length === 1 ? Response.json(result()) : Response.redirect('https://elsewhere.invalid/', 307);
+    }
+  }));
+  t.after(() => mf.dispose());
+  const check = async () => (await mf.dispatchFetch('https://test.invalid/')).json();
+  assert.equal((await check()).status, 'ok');
+  assert.deepEqual(await check(), { status: 'unavailable' });
+  assert.deepEqual(calls, Array(2).fill('https://api.cloudflare.com/client/v4/graphql'));
 });
